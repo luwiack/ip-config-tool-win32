@@ -13,6 +13,14 @@ Projekt powstał z myślą o prostocie, minimalnym rozmiarze pliku wynikowego i 
 - Zapis logu operacji do pliku tekstowego
 - Natywny wygląd kontrolek systemowych dzięki manifestowi `ComCtl32` v6 (`app.rc` / `app.manifest`)
 
+## Porównanie z innymi narzędziami
+
+To **nie** jest zamiennik rozbudowanych menedżerów profili takich jak **NetSetMan** ani dopracowanych narzędzi użytkowych jak **Simple IP Config** — raczej świadomie uproszczona, archiwalno-warsztatowa alternatywa:
+
+- **Środowisko i kompatybilność:** celowane w starsze systemy (Windows XP / Windows 7) i budowane w legacy MinGW/Win32 bez współczesnych zależności.
+- **Zakres funkcji:** brak rozbudowanych profili, automatyzacji grup roboczych, drukarek czy wielu kart sieciowych w jednym scenariuszu — nacisk jest na szybkie przełączenie IP, ping i log.
+- **Przejrzystość kodu:** mały, czytelny projekt pod Dev-C++ 4.9.9.2 z dołączonym prototypem w PowerShellu (`prototype-ps1/`).
+
 ## Środowisko i wymagania
 
 - **IDE / Kompilator:** Dev-C++ 4.9.9.2 (MinGW / GCC 3.4.2)
