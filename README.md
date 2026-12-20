@@ -26,3 +26,7 @@ Projekt powstał z myślą o prostocie, minimalnym rozmiarze pliku wynikowego i 
 3. W **Project → Project Options → Parameters → Linker** dodaj biblioteki:
    ```text
    -liphlpapi -lshell32 -lcomdlg32
+
+## Licencja
+
+Projekt jest udostępniany na licencji MIT – szczegóły znajdują się w pliku [LICENSE](./LICENSE).
