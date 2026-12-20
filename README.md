@@ -1,6 +1,6 @@
 # IP Config Tool (Win32 / Legacy)
 
-Lekkie, natywne narzędzie okienkowe napisane w C/C++ (Win32 API) do szybkiego podglądu i zmiany konfiguracji sieciowej sprawdzone w systemach **Windows XP**, **Windows 7**, **Windows 11**.
+Lekkie, natywne narzędzie okienkowe napisane w C/C++ (Win32 API) do szybkiego podglądu i zmiany konfiguracji sieciowej sprawdzone w systemach **Windows XP**, **Windows 7**, **Windows 10**, **Windows 11**.
 
 Projekt powstał z myślą o prostocie, minimalnym rozmiarze pliku wynikowego i braku zewnętrznych zależności (.NET, runtime'y, biblioteki zewnętrzne).
 
