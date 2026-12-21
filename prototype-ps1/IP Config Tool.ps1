@@ -1,4 +1,4 @@
-﻿# --- Auto-elewacja do administratora (UAC) bez okna konsoli ---
+# --- Auto-elewacja do administratora (UAC) bez okna konsoli ---
 $currentPrincipal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
  if (-not $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     $scriptPath = $MyInvocation.MyCommand.Definition
@@ -46,7 +46,127 @@ function Convert-PrefixLengthToMask {
     [Array]::Reverse($bytes)
     return ($bytes -join '.')
 }
+# obsługa VLANów
+function Test-AdapterVlanSupport {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$InterfaceAlias
+    )
 
+    $adapter = Get-NetAdapter -Name $InterfaceAlias -ErrorAction SilentlyContinue
+    if (-not $adapter) {
+        return [PSCustomObject]@{
+            Supported = $false
+            Mode      = 'NotFound'
+            Property  = $null
+            Current   = $null
+        }
+    }
+
+    # 1. Sterowniki fizyczne (najczesciej Intel: "VLAN ID", czasem "Priority & VLAN" / "802.1Q VLAN ID")
+    $props = Get-NetAdapterAdvancedProperty -Name $InterfaceAlias -ErrorAction SilentlyContinue
+    $vlanProp = $props | Where-Object {
+        $_.DisplayName -match '(?i)\bvlan\s*id\b|802\.1q\s*vlan' -or
+        $_.RegistryKeyword -match '(?i)^vlanid$'
+    } | Select-Object -First 1
+
+    if ($vlanProp) {
+        return [PSCustomObject]@{
+            Supported = $true
+            Mode      = 'AdvancedProperty'
+            Property  = $vlanProp
+            Current   = $vlanProp.DisplayValue
+        }
+    }
+
+    # 2. Opcjonalnie: wirtualne karty Hyper-V (vEthernet)
+    $vmNic = Get-VMNetworkAdapter -ManagementOS -SwitchName * -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -eq $InterfaceAlias -or $_.SwitchName -eq $InterfaceAlias } |
+        Select-Object -First 1
+
+    if ($vmNic) {
+        $vlanCfg = Get-VMNetworkAdapterVlan -VMNetworkAdapter $vmNic -ErrorAction SilentlyContinue
+        return [PSCustomObject]@{
+            Supported = $true
+            Mode      = 'HyperV'
+            Property  = $vlanCfg
+            Current   = if ($vlanCfg.OperationMode -eq 'Access') { $vlanCfg.AccessVlanId } else { $vlanCfg.OperationMode }
+        }
+    }
+
+    return [PSCustomObject]@{
+        Supported = $false
+        Mode      = 'None'
+        Property  = $null
+        Current   = $null
+    }
+}
+
+function Set-AdapterVlanInteractive {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$InterfaceAlias
+    )
+
+    $info = Test-AdapterVlanSupport -InterfaceAlias $InterfaceAlias
+    if (-not $info.Supported) {
+        Write-Warning "Karta '$InterfaceAlias' nie udostepnia konfiguracji VLAN w sterowniku/systemie."
+        return
+    }
+
+    Write-Host "Karta '$InterfaceAlias' obsluguje VLAN (tryb: $($info.Mode), aktualnie: $($info.Current))."
+    $raw = Read-Host "Podaj numer VLAN (1-4094), '0'/'off' aby wylaczyc lub Enter aby pominac"
+    if ([string]::IsNullOrWhiteSpace($raw)) { return }
+
+# --- VLAN
+$vlanCurrent = if ($vlanInfo.Supported) { $vlanInfo.Current } else { 'N/A' }
+Write-Host "Interfejs: $selectedAlias | VLAN: $vlanCurrent"
+# --- koniec VLAN
+
+    $trimmed = $raw.Trim()
+    $disableVlan = $trimmed -match '^(0|off|none|disable)$'
+
+    if (-not $disableVlan) {
+        [int]$vlanId = 0
+        if (-not [int]::TryParse($trimmed, [ref]$vlanId) -or $vlanId -lt 1 -or $vlanId -gt 4094) {
+            Write-Warning "Nieprawidlowy numer VLAN: '$trimmed'. Dopuszczalny zakres to 1-4094."
+            return
+        }
+    }
+
+    switch ($info.Mode) {
+        'AdvancedProperty' {
+            $prop = $info.Property
+            if ($disableVlan) {
+                # U czesci sterownikow wylaczenie to '0', u innych pusta wartosc / 'Disabled'
+                $valid = @($prop.ValidDisplayValues)
+                $target = if ($valid -contains '0') { '0' }
+                          elseif ($valid -contains 'Disabled') { 'Disabled' }
+                          elseif ($valid -contains 'None') { 'None' }
+                          else { '' }
+                Set-NetAdapterAdvancedProperty -Name $InterfaceAlias -DisplayName $prop.DisplayName -DisplayValue $target -ErrorAction Stop
+                Write-Host "Wylaczono VLAN na '$InterfaceAlias'."
+            }
+            else {
+                Set-NetAdapterAdvancedProperty -Name $InterfaceAlias -DisplayName $prop.DisplayName -DisplayValue ([string]$vlanId) -ErrorAction Stop
+                Write-Host "Ustawiono VLAN $vlanId na '$InterfaceAlias' (uwaga: karta moze na chwile zerwac link)."
+            }
+        }
+        'HyperV' {
+            $vmNic = $info.Property
+            if ($disableVlan) {
+                Set-VMNetworkAdapterVlan -VMNetworkAdapter $vmNic -Untagged -ErrorAction Stop
+                Write-Host "Wylaczono tagowanie VLAN na vEthernet '$InterfaceAlias'."
+            }
+            else {
+                Set-VMNetworkAdapterVlan -VMNetworkAdapter $vmNic -Access -VlanId $vlanId -ErrorAction Stop
+                Write-Host "Ustawiono Access VLAN $vlanId na vEthernet '$InterfaceAlias'."
+            }
+        }
+    }
+}
 # --- Główne okno ---
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "IP Config Tool (Multi-IP)"
@@ -81,6 +201,17 @@ $lblCurrent.Location = New-Object System.Drawing.Point(15, 68)
 $lblCurrent.Size = New-Object System.Drawing.Size(455, 32)
 $lblCurrent.ForeColor = [System.Drawing.Color]::DimGray
 $form.Controls.Add($lblCurrent)
+
+$lblVlan = New-Object System.Windows.Forms.Label
+$lblVlan.Text = "VLAN ID (1-4094 / 0):"
+$lblVlan.Location = New-Object System.Drawing.Point(15, 368)
+$lblVlan.AutoSize = $true
+$form.Controls.Add($lblVlan)
+
+$txtVlan = New-Object System.Windows.Forms.TextBox
+$txtVlan.Location = New-Object System.Drawing.Point(145, 365)
+$txtVlan.Size = New-Object System.Drawing.Size(90, 24)
+$form.Controls.Add($txtVlan)
 
 # --- Sekcja wielu adresów IP ---
 $grpIP = New-Object System.Windows.Forms.GroupBox
@@ -165,6 +296,12 @@ $txtDNS.Location = New-Object System.Drawing.Point(255, 337)
 $txtDNS.Size = New-Object System.Drawing.Size(215, 24)
 $form.Controls.Add($txtDNS)
 
+# -- vlany
+Set-AdapterVlanInteractive -InterfaceAlias $selectedAlias
+if ($vlanInfo.Supported) {
+    Start-Sleep -Seconds 2
+}
+
 # --- Przyciski akcji ---
 $btnSetStatic = New-Object System.Windows.Forms.Button
 $btnSetStatic.Text = "Ustaw statyczne IP"
@@ -217,6 +354,17 @@ function Get-SelectedAdapterName {
 function Sync-AdapterConfigToUI {
     $name = Get-SelectedAdapterName
     if (-not $name) { return }
+
+    $vlanInfo = Test-AdapterVlanSupport -InterfaceAlias $name
+    if ($vlanInfo.Supported) {
+        $txtVlan.Enabled = $true
+        $txtVlan.Text = [string]$vlanInfo.Current
+        $lblCurrent.Text += " | VLAN: $($vlanInfo.Current)"
+    } else {
+        $txtVlan.Enabled = $false
+        $txtVlan.Text = ""
+        $lblCurrent.Text += " | VLAN: brak"
+    }
 
     $lstIPs.Items.Clear()
     $txtGW.Text = ""
