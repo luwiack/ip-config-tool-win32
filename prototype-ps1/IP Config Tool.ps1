@@ -213,7 +213,7 @@ function Set-AdapterVlan {
                           elseif ($validValues -contains 'Disabled') { 'Disabled' }
                           elseif ($validValues -contains 'None') { 'None' }
                           elseif ($validValues -contains 'Off') { 'Off' }
-                          else { '' }
+                          else { '0' }
 
                 Set-NetAdapterAdvancedProperty -Name $InterfaceAlias `
                     -RegistryKeyword $prop.RegistryKeyword `
