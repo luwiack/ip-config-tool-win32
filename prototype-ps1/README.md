@@ -12,6 +12,7 @@ Skrypt stanowił pierwszą iterację projektu — służył do szybkiego przetes
 
 ## Status i użycie
 
-- **Status:** archiwalny / nie jest już rozwijany (aktywna wersja znajduje się w głównym katalogu repozytorium).
-- **Wymagania:** Windows z PowerShellem oraz uprawnienia administratora do modyfikacji konfiguracji sieciowej.
-- **Uruchomienie:** przed odpaleniem na nowszych systemach przejrzyj zawartość skryptu i dostosuj go do własnego środowiska (w razie potrzeby uruchom z obejściem polityki wykonywania: `powershell -ExecutionPolicy Bypass -File .\ip-config-tool.ps1`).
+- **Status:** ulepszony prototyp PowerShell — zachowuje prosty interfejs i dodaje walidację wejścia, potwierdzenia oraz przywracanie konfiguracji po błędzie.
+- **Wymagania:** Windows z PowerShell 5.1+ oraz uprawnienia administratora do modyfikacji konfiguracji sieciowej i VLAN.
+- **Uruchomienie:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\IP Config Tool.ps1"`
+- **Uwaga:** VLAN zależy od właściwości udostępnionej przez sterownik karty, a konfigurację Hyper-V obsługują moduły platformy Hyper-V.
